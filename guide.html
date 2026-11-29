@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0b0910">
+  <meta name="description" content="راهنمای ساده استفاده از یونی کلاس (UniClass) برای برنامه کلاس‌ها، واردکردن PDF و MHT آموزشیار، یادداشت‌ها و زنگ هشدار.">
+  <title>راهنمای یونی کلاس (UniClass)</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #0b0910;
+      --surface: #15121d;
+      --surface-2: #1c1727;
+      --border: #30263f;
+      --text: #f7f3fc;
+      --muted: #c2b8d0;
+      --accent: #b58aff;
+      --accent-soft: #2c2040;
+      --good: #73d6a2;
+    }
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      background: radial-gradient(ellipse at 50% -15%, #2b1c3d 0, var(--bg) 48rem);
+      color: var(--text);
+      font-family: Tahoma, Arial, sans-serif;
+      font-size: 16px;
+      line-height: 1.9;
+    }
+    a { color: var(--accent); }
+    .page { width: min(100% - 28px, 820px); margin: 0 auto; padding: 30px 0 48px; }
+    .hero {
+      padding: 28px 24px 22px;
+      border: 1px solid var(--border);
+      border-radius: 24px;
+      background: linear-gradient(145deg, #21182f, #15121d 72%);
+      box-shadow: 0 18px 50px #0005;
+    }
+    .brand { margin: 0 0 4px; color: var(--accent); font-size: .9rem; font-weight: 700; }
+    h1 { margin: 0; font-size: clamp(1.7rem, 6vw, 2.35rem); line-height: 1.45; }
+    .intro { margin: 10px 0 0; color: var(--muted); }
+    .jump-links { display: flex; flex-wrap: wrap; gap: 9px; margin-top: 20px; }
+    .jump-links a {
+      display: inline-block;
+      padding: 5px 12px;
+      border: 1px solid #503c6b;
+      border-radius: 999px;
+      background: var(--accent-soft);
+      color: var(--text);
+      font-size: .9rem;
+      text-decoration: none;
+    }
+    main { display: grid; gap: 14px; margin-top: 18px; }
+    section {
+      scroll-margin-top: 16px;
+      padding: 20px 21px;
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      background: color-mix(in srgb, var(--surface) 94%, transparent);
+    }
+    h2 { display: flex; align-items: center; gap: 10px; margin: 0 0 9px; font-size: 1.2rem; }
+    .number {
+      display: inline-grid;
+      width: 30px;
+      height: 30px;
+      flex: 0 0 30px;
+      place-items: center;
+      border-radius: 50%;
+      background: var(--accent-soft);
+      color: var(--accent);
+      font-size: .9rem;
+    }
+    p { margin: 7px 0; }
+    ul { margin: 8px 0 0; padding-right: 22px; }
+    li { padding-right: 2px; margin: 4px 0; }
+    .note {
+      margin-top: 12px;
+      padding: 10px 13px;
+      border-right: 3px solid var(--accent);
+      border-radius: 10px;
+      background: var(--surface-2);
+      color: var(--muted);
+      font-size: .94rem;
+    }
+    .good { color: var(--good); }
+    footer { padding: 22px 8px 0; color: var(--muted); text-align: center; font-size: .88rem; }
+    @media (max-width: 520px) {
+      body { font-size: 15px; }
+      .page { width: min(100% - 20px, 820px); padding-top: 12px; }
+      .hero { padding: 22px 17px 18px; border-radius: 19px; }
+      section { padding: 17px 16px; border-radius: 17px; }
+      h2 { font-size: 1.1rem; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      html { scroll-behavior: auto; }
+    }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <header class="hero">
+      <p class="brand">یونی کلاس <span dir="ltr">(UniClass)</span></p>
+      <h1>راهنمای استفاده</h1>
+      <p class="intro">با یونی کلاس (UniClass) برنامهٔ کلاس‌ها، رویدادها، یادداشت‌ها و زنگ‌های یادآوری‌ات را یک‌جا مدیریت کن.</p>
+      <nav class="jump-links" aria-label="رفتن به بخش‌های راهنما">
+        <a href="#daily">برنامهٔ روزانه</a>
+        <a href="#courses">درس‌ها</a>
+        <a href="#schedule">زمان کلاس</a>
+        <a href="#events">رویدادها</a>
+        <a href="#alarms">زنگ هشدار</a>
+        <a href="#settings">تنظیمات</a>
+        <a href="#amozeshyar-files">ورود از آموزشیار</a>
+      </nav>
+    </header>
+
+    <main>
+      <section id="daily">
+        <h2><span class="number">۱</span>دیدن برنامهٔ روزانه</h2>
+        <p>صفحهٔ «برنامه» کلاس‌ها و رویدادهای روز انتخاب‌شده را نشان می‌دهد. هر بازهٔ زمانی کلاس، کارت جداگانهٔ خودش را دارد.</p>
+        <ul>
+          <li>برای دیدن روز قبل یا بعد، از پیکان‌های کنار انتخاب تاریخ استفاده کن.</li>
+          <li>برای رفتن به یک روز مشخص، «انتخاب تاریخ» را بزن و تاریخ دلخواهت را انتخاب کن.</li>
+          <li>با زدن روی کارت درس، جزئیات همان درس را می‌بینی.</li>
+        </ul>
+      </section>
+
+      <section id="courses">
+        <h2><span class="number">۲</span>افزودن و مدیریت درس‌ها</h2>
+        <p>از منوی کناری وارد «مدیریت درس‌ها» شو و «افزودن درس» را بزن. نام درس را وارد کن و در صورت نیاز نام استاد و نام کلاس را هم بنویس.</p>
+        <p>برای دیدن جزئیات یا مدیریت زمان‌ها، لینک‌ها و یادداشت‌های یک درس، کارت آن را باز کن. از بخش یادداشت‌ها می‌توانی یادداشت‌های عنوان‌دار بسازی و بعداً ویرایش یا حذفشان کنی.</p>
+      </section>
+
+      <section id="schedule">
+        <h2><span class="number">۳</span>ثبت زمان برگزاری کلاس</h2>
+        <p>در جزئیات درس، بخش «روز و ساعت» را باز کن و زمان تازه‌ای اضافه کن. نوع هفته، روز هفته و ساعت شروع و پایان را مشخص کن؛ برای یک درس می‌توانی چند زمان ثبت کنی.</p>
+        <p>زوج یا فرد بودن هفته از روی تاریخ شروع ترم محاسبه می‌شود. هفتهٔ شروع ترم، هفتهٔ فرد در نظر گرفته می‌شود و هفته‌ها به‌ترتیب یکی‌درمیان تغییر می‌کنند.</p>
+        <p class="note">اگر برنامهٔ هفتگی‌ات درست نمایش داده نمی‌شود، تاریخ شروع ترم را در «تنظیمات» بررسی کن.</p>
+      </section>
+
+      <section id="events">
+        <h2><span class="number">۴</span>ثبت رویداد</h2>
+        <p>دکمهٔ «+» در صفحهٔ برنامه را بزن و «رویداد» را انتخاب کن. برای رویداد عنوان، تاریخ، ساعت شروع و پایان و توضیحات دلخواهت را ثبت کن. رویداد در روز مربوط به خودش نمایش داده می‌شود.</p>
+      </section>
+
+      <section id="alarms">
+        <h2><span class="number">۵</span>تنظیم زنگ هشدار کلاس‌ها</h2>
+        <p>از منوی کناری وارد «زنگ هشدار» شو، هشدار کلاس‌ها را فعال کن و مشخص کن چند دقیقه پیش از شروع کلاس یادآوری دریافت کنی.</p>
+        <p class="note">برای دریافت هشدار، اجازهٔ اعلان برنامه را در گوشی فعال نگه دار. اگر گوشی برای یونی کلاس محدودیت اجرای پس‌زمینه یا زنگ دقیق اعمال کند، تنظیمات باتری و اعلان گوشی را هم بررسی کن.</p>
+      </section>
+
+      <section id="settings">
+        <h2><span class="number">۶</span>تنظیمات، پشتیبان و ورود اطلاعات</h2>
+        <ul>
+          <li>در «تنظیمات» تاریخ شروع ترم و حالت روشن یا تاریک و رنگ برنامه را انتخاب کن.</li>
+          <li>برای نگه‌داشتن اطلاعاتت، از گزینهٔ ذخیرهٔ پشتیبان یک نسخه تهیه کن. برای بازیابی، فایل پشتیبان را انتخاب کن و پیام تأیید را بخوان.</li>
+          <li>برای واردکردن برنامه از آموزشیار، گزینهٔ «وارد کردن از آموزشیار» را باز کن و فایل PDF، MHT یا MHTML را انتخاب کن.</li>
+        </ul>
+        <p class="note">هنگام ورود برنامهٔ آموزشیار، اگر برای ساعت‌های کلاس نسخهٔ تازه و نسخهٔ قبلی پیدا شود، می‌توانی انتخاب کنی کدام ساعت‌ها نگه داشته شوند. اطلاعات تکمیلی مثل نام کلاس و یادداشت‌ها از اطلاعات قبلی همان درس حفظ می‌شوند.</p>
+      </section>
+
+      <section id="amozeshyar-files">
+        <h2><span class="number">۷</span>بارگذاری PDF و MHT از آموزشیار</h2>
+        <p>برای انتقال برنامهٔ انتخاب واحد، از آموزشیار فایل صفحه را با قالب <strong>MHT</strong> یا <strong>MHTML</strong> ذخیره کن. اگر نسخهٔ چاپی را می‌گیری، آن را به صورت <strong>PDF متنی</strong> ذخیره کن؛ فایل باید امکان انتخاب و کپی‌کردن نوشته‌ها را داشته باشد.</p>
+        <ol>
+          <li>در یونی کلاس از منو وارد «تنظیمات» و سپس «وارد کردن از آموزشیار» شو.</li>
+          <li>یکی از فایل‌های PDF، MHT یا MHTML را انتخاب کن. در گوشی می‌توانی از برنامهٔ فایل‌ها هم فایل را باز یا با یونی کلاس هم‌رسانی کنی.</li>
+          <li>پیش‌نمایش نام درس‌ها، استادها و ساعت‌هایی را که پیدا شده‌اند بررسی کن.</li>
+          <li>اگر ساعت تازه با ساعت قبلی یک درس فرق دارد، گزینهٔ ساعت تازه یا قبلی را انتخاب کن و بعد ورود برنامه را تأیید کن.</li>
+        </ol>
+        <p>پیش از جایگزینی برنامه، یونی کلاس یک نسخهٔ پشتیبان خودکار می‌سازد و اطلاعات تکمیلی درس‌های هم‌نام، مثل نام کلاس، لینک‌ها و یادداشت‌ها را نگه می‌دارد.</p>
+        <p class="note">PDF اسکن‌شده، عکس، کتاب درسی یا PDFی که جدول «دروس ثبت‌نام‌شده» در آن نیست قابل استخراج نیست. برای این موارد فایل متنی یا MHT برنامهٔ انتخاب واحد را از آموزشیار ذخیره کن.</p>
+      </section>
+
+      <section id="help">
+        <h2><span class="number">؟</span>اگر برنامهٔ روز خالی است</h2>
+        <p>تاریخ انتخاب‌شده، زمان‌های ثبت‌شده برای درس‌ها و تاریخ شروع ترم را بررسی کن. برای افزودن یا اصلاح درس‌ها، از منوی کناری به «مدیریت درس‌ها» برو.</p>
+      </section>
+    </main>
+
+    <footer>یونی کلاس (UniClass) · برنامهٔ کلاس‌ها و یادآورها</footer>
+  </div>
+</body>
+</html>

@@ -14,5 +14,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "ایکلاس"
+rootProject.name = "UniClass"
 include(":app")

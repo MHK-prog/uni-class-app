@@ -1,13 +1,28 @@
 package com.mhkprog.uniclass
 
+import android.content.Context
 import android.util.Base64
+import com.tom_roush.pdfbox.android.PDFBoxResourceLoader
+import com.tom_roush.pdfbox.pdmodel.PDDocument
+import com.tom_roush.pdfbox.pdmodel.PDPage
+import com.tom_roush.pdfbox.text.PDFTextStripper
+import com.tom_roush.pdfbox.text.TextPosition
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Element
 import java.nio.charset.Charset
 import java.nio.charset.StandardCharsets
 
 object AmozeshyarImporter {
-    fun parse(bytes: ByteArray): List<Course> {
+    fun parse(bytes: ByteArray, context: Context? = null): List<Course> {
+        if (bytes.take(1024).toByteArray().toString(StandardCharsets.ISO_8859_1).contains("%PDF-")) {
+            val appContext = context?.applicationContext
+                ?: throw IllegalArgumentException("برای خواندن فایل PDF، برنامه را به‌روز کنید.")
+            return parsePdf(bytes, appContext)
+        }
+        return parseHtmlFile(bytes)
+    }
+
+    private fun parseHtmlFile(bytes: ByteArray): List<Course> {
         val html = extractHtml(bytes)
         val document = Jsoup.parse(html)
         val candidates = mutableListOf<Triple<Element, Int, Columns>>()
@@ -55,6 +70,124 @@ object AmozeshyarImporter {
             })
         }
     }
+
+    private data class PdfFragment(val page: Int, val x: Float, val y: Float, val text: String)
+    private enum class PdfColumn { SCHEDULE, TEACHER, OFFERING, TITLE, COURSE_CODE }
+    private data class PdfHeader(val page: Int, val columns: Map<PdfColumn, Float>)
+    private data class PdfCourseRow(val page: Int, val y: Float, val code: String)
+
+    private class PositionedTextStripper : PDFTextStripper() {
+        val fragments = mutableListOf<PdfFragment>()
+        private var pageNumber = 0
+
+        init { sortByPosition = true }
+
+        override fun startPage(page: PDPage) {
+            super.startPage(page)
+            pageNumber++
+        }
+
+        override fun writeString(text: String, textPositions: MutableList<TextPosition>) {
+            val value = text.replace(Regex("\\s+"), " ").trim()
+            if (value.isBlank() || textPositions.isEmpty()) return
+            fragments += PdfFragment(
+                pageNumber,
+                textPositions.map { it.xDirAdj }.average().toFloat(),
+                textPositions.map { it.yDirAdj }.average().toFloat(),
+                value
+            )
+        }
+    }
+
+    private fun parsePdf(bytes: ByteArray, context: Context): List<Course> {
+        PDFBoxResourceLoader.init(context)
+        val stripper = PositionedTextStripper()
+        val fragments = PDDocument.load(bytes).use { document -> stripper.getText(document); stripper.fragments.toList() }
+        val headers = fragments.groupBy { it.page }.mapNotNull { (page, pageFragments) ->
+            fun center(predicate: (String) -> Boolean) = pageFragments.firstOrNull { predicate(normalizeHeader(it.text)) }?.x
+            val schedule = center { it.contains("زمانبند") || (it.contains("زمان") && it.contains("کلاس")) }
+            val teacher = center { it.contains("ناماستاد") || it.contains("اساتید") }
+            val title = center { it.contains("نامدرس") }
+            val courseCode = center { it.contains("کدرس") }
+            if (schedule == null || teacher == null || title == null || courseCode == null) null
+            else {
+                val offering = center { it.contains("کدارائه") }
+                val columns = buildMap {
+                    put(PdfColumn.SCHEDULE, schedule)
+                    put(PdfColumn.TEACHER, teacher)
+                    offering?.let { put(PdfColumn.OFFERING, it) }
+                    put(PdfColumn.TITLE, title)
+                    put(PdfColumn.COURSE_CODE, courseCode)
+                }
+                PdfHeader(page, columns)
+            }
+        }
+        if (headers.isEmpty()) {
+            throw IllegalArgumentException("در این PDF جدول درس‌های آموزشیار پیدا نشد. فایل باید PDF متنیِ برنامهٔ انتخاب واحد باشد.")
+        }
+
+        val courses = linkedMapOf<String, Course>()
+        headers.forEach { header ->
+            val pageFragments = fragments.filter { it.page == header.page }
+            val codeCenter = header.columns.getValue(PdfColumn.COURSE_CODE)
+            val anchors = pageFragments.filter { fragment ->
+                fragment.x in (codeCenter - 45f)..(codeCenter + 48f) &&
+                    normalizeText(fragment.text).trim().matches(Regex("\\d{4,11}"))
+            }.map { PdfCourseRow(header.page, it.y, normalizeText(it.text).trim()) }
+                .distinctBy { "${it.page}|${"%.1f".format(java.util.Locale.ROOT, it.y)}|${it.code}" }
+                .sortedBy { it.y }
+            if (anchors.isEmpty()) return@forEach
+
+            anchors.forEachIndexed { index, anchor ->
+                val previousGap = (anchor.y - (anchors.getOrNull(index - 1)?.y ?: anchor.y - 32f)).coerceAtLeast(18f)
+                val nextGap = ((anchors.getOrNull(index + 1)?.y ?: anchor.y + 32f) - anchor.y).coerceAtLeast(18f)
+                val top = anchor.y - previousGap / 2f - 2f
+                val bottom = anchor.y + nextGap / 2f + 2f
+                val rowFragments = pageFragments.filter { it.y in top..bottom }
+                fun field(column: PdfColumn): String {
+                    val center = header.columns.getValue(column)
+                    return rowFragments.asSequence()
+                        .filter { fragment ->
+                            val closest = header.columns.minByOrNull { (_, headerX) -> kotlin.math.abs(fragment.x - headerX) }?.key
+                            closest == column && kotlin.math.abs(fragment.x - center) <= 100f
+                        }
+                        .sortedWith(compareBy<PdfFragment> { it.y }.thenBy { it.x })
+                        .map { it.text }
+                        .filter { normalizeText(it).trim() != anchor.code }
+                        .distinct()
+                        .joinToString(" ")
+                        .replace(Regex("\\s+"), " ")
+                        .trim()
+                }
+
+                val title = cleanPdfCell(field(PdfColumn.TITLE)).faDigits()
+                if (title.isBlank() || normalizeHeader(title) in setOf("نامدرس", "کدرس", "کدارائه")) return@forEachIndexed
+                val teacher = cleanPdfCell(field(PdfColumn.TEACHER)).faDigits()
+                val scheduleText = field(PdfColumn.SCHEDULE)
+                val meetings = parseSchedule(scheduleText)
+                val key = normalizeKey(title) + "|" + normalizeKey(teacher)
+                val existing = courses[key]
+                val base = existing ?: Course(title = title, teacher = teacher)
+                val combinedWeeks = base.scheduleByWeek.mapIndexed { week, oldEntries ->
+                    (oldEntries + meetings[week]).distinct()
+                        .sortedWith(compareBy<Meeting> { weekDays.indexOf(it.day) }.thenBy { it.start })
+                }
+                courses[key] = base.copy(
+                    teacher = base.teacher.ifBlank { teacher },
+                    scheduleByWeek = combinedWeeks
+                )
+            }
+        }
+        if (courses.isEmpty()) {
+            throw IllegalArgumentException("متن PDF پیدا شد، اما ردیف قابل‌شناساییِ درس در آن نبود. اگر فایل اسکن‌شده است، نسخهٔ متنی را ذخیره کنید.")
+        }
+        return courses.values.toList()
+    }
+
+    private fun cleanPdfCell(value: String): String = value
+        .replace(Regex("[\\u0000-\\u001f]"), " ")
+        .replace(Regex("\\s+"), " ")
+        .trim(' ', '-', '–', '—', '…', '.')
 
     private data class Columns(val name: Int, val teacher: Int, val schedule: Int, val className: Int, val location: Int)
 

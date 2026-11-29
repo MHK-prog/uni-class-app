@@ -8,6 +8,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.provider.OpenableColumns
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -153,7 +154,7 @@ private data class EventDraft(
     val id: String = "", val title: String = "", val date: LocalDate = PersianDates.todayIran(),
     val start: String = "", val end: String = "", val description: String = ""
 )
-private data class SelectedMht(val name: String, val bytes: ByteArray, val token: Long = System.nanoTime())
+private data class SelectedAmozeshyarFile(val name: String, val bytes: ByteArray, val token: Long = System.nanoTime())
 
 private data class NativePalette(
     val background: Color, val panel: Color, val panel2: Color, val line: Color,
@@ -201,7 +202,12 @@ private fun Typography.withFont(family: FontFamily) = Typography(
 )
 
 @Composable
-fun EClassApp(store: ScheduleStore, onExit: () -> Unit) {
+fun EClassApp(
+    store: ScheduleStore,
+    incomingFileUri: Uri?,
+    onIncomingFileConsumed: () -> Unit,
+    onExit: () -> Unit
+) {
     val state = store.state
     val colors = remember(state.preferences.theme, state.preferences.accent) { palette(state.preferences.theme, state.preferences.accent) }
     val context = LocalContext.current
@@ -226,7 +232,7 @@ fun EClassApp(store: ScheduleStore, onExit: () -> Unit) {
     var dateDialog by remember { mutableStateOf<DateDialogState?>(null) }
     var eventDraft by remember { mutableStateOf<EventDraft?>(null) }
     var toastText by remember { mutableStateOf("") }
-    var selectedMht by remember { mutableStateOf<SelectedMht?>(null) }
+    var selectedImportFile by remember { mutableStateOf<SelectedAmozeshyarFile?>(null) }
 
     fun settleDrawer(open: Boolean, fromProgress: Float? = null) {
         drawerOpen = open
@@ -283,6 +289,22 @@ fun EClassApp(store: ScheduleStore, onExit: () -> Unit) {
             if (recovered) toastText = "اطلاعات نسخهٔ ۱٫۱۵٫۵ بازیابی شد."
         }
     }
+    LaunchedEffect(incomingFileUri) {
+        val uri = incomingFileUri ?: return@LaunchedEffect
+        route = NativeRoute.Import
+        history.clear()
+        runCatching {
+            withContext(Dispatchers.IO) {
+                val name = context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                    if (cursor.moveToFirst()) cursor.getString(0) else null
+                } ?: uri.lastPathSegment?.substringAfterLast('/') ?: "amozeshyar-file"
+                val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: error("فایل خوانده نشد")
+                SelectedAmozeshyarFile(name, bytes)
+            }
+        }.onSuccess { selectedImportFile = it }
+            .onFailure { toastText = "خواندن فایل انجام نشد؛ فایل را دوباره از بخش آموزشیار انتخاب کنید." }
+        onIncomingFileConsumed()
+    }
     BackHandler { goBack() }
 
     val backupPayload = remember { mutableStateOf("") }
@@ -305,10 +327,13 @@ fun EClassApp(store: ScheduleStore, onExit: () -> Unit) {
             }
         }.onFailure { toastText = "فایل پشتیبان معتبر نیست." }
     }
-    val mhtLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+    val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) runCatching {
             val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: error("فایل خوانده نشد")
-            selectedMht = SelectedMht(uri.lastPathSegment?.substringAfterLast('/') ?: "schedule.mht", bytes)
+            val name = context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                if (cursor.moveToFirst()) cursor.getString(0) else null
+            } ?: uri.lastPathSegment?.substringAfterLast('/') ?: "amozeshyar-file"
+            selectedImportFile = SelectedAmozeshyarFile(name, bytes)
         }.onFailure { toastText = "خواندن فایل انجام نشد." }
     }
     val notificationPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -385,7 +410,7 @@ fun EClassApp(store: ScheduleStore, onExit: () -> Unit) {
                                     onAccent = { accent -> store.update { it.copy(preferences = it.preferences.copy(accent = accent)) } },
                                     onBackup = {
                                         backupPayload.value = store.backupJson()
-                                        saveBackupLauncher.launch("eclass-backup.json")
+                                        saveBackupLauncher.launch("uniclass-backup.json")
                                     },
                                     onRestore = { restoreLauncher.launch(arrayOf("application/json", "text/json", "application/octet-stream")) },
                                     onImport = { navigate(NativeRoute.Import) }
@@ -418,8 +443,8 @@ fun EClassApp(store: ScheduleStore, onExit: () -> Unit) {
                                 }
                                 NativeRoute.Import -> ImportPage(
                                     store = store, colors = colors,
-                                    selectedFile = selectedMht,
-                                    onPickFile = { mhtLauncher.launch(arrayOf("*/*")) },
+                                    selectedFile = selectedImportFile,
+                                    onPickFile = { importLauncher.launch(arrayOf("application/pdf", "application/x-mimearchive", "application/x-mhtml", "multipart/related", "message/rfc822", "text/html", "application/octet-stream")) },
                                     onBackupRestore = { restoreLauncher.launch(arrayOf("application/json", "text/json", "application/octet-stream")) },
                                     toast = { toastText = it }
                                 )
@@ -636,7 +661,7 @@ fun EClassApp(store: ScheduleStore, onExit: () -> Unit) {
 @Composable
 private fun TopBar(colors: NativePalette, onMenu: () -> Unit) {
     Row(Modifier.fillMaxWidth().height(62.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text("ایکلاس", color = colors.text, fontSize = 21.sp, fontWeight = FontWeight.Bold)
+        Text("یونی کلاس", color = colors.text, fontSize = 21.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.weight(1f))
         IconButton(onClick = onMenu, modifier = Modifier.size(50.dp)) {
             Image(painterResource(R.drawable.ic_menu_native), contentDescription = "باز کردن منو", modifier = Modifier.size(30.dp))
@@ -1061,7 +1086,7 @@ private fun SettingsPage(
         SettingsGroup("پشتیبان و ورود اطلاعات", colors) {
             SettingRow("ذخیرهٔ پشتیبان", "ذخیرهٔ همهٔ درس‌ها، زمان‌ها و یادداشت‌ها", R.drawable.download, colors, onBackup)
             SettingRow("بارگذاری پشتیبان", "جایگزینی اطلاعات با فایل پشتیبان", R.drawable.upload, colors, onRestore)
-            SettingRow("وارد کردن از آموزشیار", "انتخاب فایل MHT یا MHTML", null, colors, onImport)
+            SettingRow("وارد کردن از آموزشیار", "انتخاب فایل PDF، MHT یا MHTML", null, colors, onImport)
         }
     }
 }
@@ -1161,7 +1186,12 @@ private fun HelpPage(colors: NativePalette, onOpenGuide: () -> Unit) {
         HelpCard("لینک و یادداشت", "در جزئیات هر درس می‌توانید لینک‌های موردنیاز و یادداشت‌های خودتان را ثبت، ویرایش یا حذف کنید.", colors)
         HelpCard("رویدادها", "دکمهٔ + پایین برنامه را بزنید، رویداد را انتخاب کنید و عنوان، تاریخ، ساعت یا توضیحات را وارد کنید.", colors)
         HelpCard("زنگ هشدار کلاس", "از منو وارد بخش زنگ هشدار شوید، یادآوری را روشن کنید و انتخاب کنید چند دقیقه پیش از شروع کلاس اعلان دریافت کنید.", colors)
-        HelpCard("پشتیبان و آموزشیار", "در تنظیمات می‌توانید از اطلاعات فایل پشتیبان بگیرید یا آن را بازیابی کنید. فایل MHT آموزشیار هم از همان صفحه قابل وارد کردن است.", colors)
+        HelpCard("پشتیبان و تنظیمات", "در تنظیمات می‌توانید از اطلاعات فایل پشتیبان بگیرید یا آن را بازیابی کنید و ظاهر برنامه را تغییر دهید.", colors)
+        HelpCard(
+            "واردکردن برنامه از آموزشیار",
+            "فایل برنامهٔ انتخاب واحد را با قالب MHT، MHTML یا PDF متنی ذخیره کنید. از منوی برنامه وارد «تنظیمات» و سپس «وارد کردن از آموزشیار» شوید و فایل را انتخاب کنید؛ همچنین می‌توانید در برنامهٔ فایل‌ها روی فایل بزنید و «باز کردن با یونی کلاس» یا «اشتراک‌گذاری با یونی کلاس» را انتخاب کنید. پیش‌نمایش، درس‌ها و ساعت‌هایی را که پیدا شده‌اند نشان می‌دهد. اگر ساعت یک درس با برنامهٔ قبلی فرق داشته باشد، خودتان انتخاب می‌کنید ساعت تازه بماند یا قبلی. پیش از جایگزینی، نسخهٔ پشتیبان خودکار ساخته می‌شود و اطلاعات تکمیلی درس‌های هم‌نام، مثل نام کلاس و یادداشت‌ها، حفظ می‌شوند. PDF اسکن‌شده، کتاب و PDF بدون جدول درس‌های آموزشیار قابل استخراج نیستند؛ برای این فایل‌ها نسخهٔ متنی برنامهٔ انتخاب واحد را بگیرید.",
+            colors
+        )
         HelpCard("هفتهٔ فرد و زوج", "هفتهٔ شروع ترم هفتهٔ فرد است. برنامه، هفته‌های بعد را با فاصله‌های هفت‌روزه به‌صورت زوج و فرد حساب می‌کند.", colors)
     }
 }
@@ -1478,9 +1508,10 @@ private fun ConfirmDialog(title: String, message: String, colors: NativePalette,
 
 @Composable
 private fun ImportPage(
-    store: ScheduleStore, colors: NativePalette, selectedFile: SelectedMht?,
+    store: ScheduleStore, colors: NativePalette, selectedFile: SelectedAmozeshyarFile?,
     onPickFile: () -> Unit, onBackupRestore: () -> Unit, toast: (String) -> Unit
 ) {
+    val context = LocalContext.current
     val current = store.state
     var parsedCourses by remember { mutableStateOf<List<Course>?>(null) }
     var parseError by remember { mutableStateOf("") }
@@ -1493,7 +1524,7 @@ private fun ImportPage(
         scheduleChoices = emptyMap()
         selectedFile?.let { file ->
             try {
-                parsedCourses = withContext(Dispatchers.Default) { AmozeshyarImporter.parse(file.bytes) }
+                parsedCourses = withContext(Dispatchers.IO) { AmozeshyarImporter.parse(file.bytes, context.applicationContext) }
             } catch (error: Exception) {
                 parseError = error.message ?: "خواندن فایل انجام نشد."
             }
@@ -1512,7 +1543,7 @@ private fun ImportPage(
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 22.dp), verticalArrangement = Arrangement.spacedBy(11.dp)) {
         Text("وارد کردن از آموزشیار (آزمایشی)", color = colors.text, fontSize = 21.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 7.dp))
-        Text("فایل ذخیره‌شدهٔ MHT یا MHTML را انتخاب کنید.", color = colors.muted, fontSize = 14.sp)
+        Text("فایل برنامهٔ آموزشیار را با قالب PDF متنی، MHT یا MHTML انتخاب کنید.", color = colors.muted, fontSize = 14.sp)
         Button(onClick = onPickFile, Modifier.fillMaxWidth().heightIn(min = 52.dp), colors = ButtonDefaults.buttonColors(containerColor = colors.accent), shape = RoundedCornerShape(13.dp)) {
             AppIcon(R.drawable.upload, null, Modifier.size(22.dp)); Spacer(Modifier.width(8.dp)); Text(selectedFile?.name ?: "انتخاب فایل آموزشیار", fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
@@ -1527,6 +1558,13 @@ private fun ImportPage(
                         Text(scheduleSummary(course).ifBlank { "زمانی پیدا نشد" }, color = colors.muted, fontSize = 12.sp)
                     }
                 }
+            }
+            val coursesWithoutTimes = imported.count { !hasSchedule(it) }
+            if (coursesWithoutTimes > 0) {
+                Text(
+                    "برای ${coursesWithoutTimes.faDigits()} درس ساعت کامل در فایل پیدا نشد؛ پس از ورود، زمان آن‌ها را از صفحهٔ درس‌ها تکمیل کنید.",
+                    color = colors.upcoming, fontSize = 13.sp, lineHeight = 19.sp
+                )
             }
             conflicts.forEach { (incomingId, pair) ->
                 val (incoming, previous) = pair

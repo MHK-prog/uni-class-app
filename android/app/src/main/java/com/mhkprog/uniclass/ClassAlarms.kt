@@ -150,7 +150,7 @@ internal object ClassAlarmScheduler {
     private fun ensureNotificationChannel(context: Context) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel(CHANNEL_ID, "یادآوری کلاس‌ها", NotificationManager.IMPORTANCE_HIGH).apply {
-                description = "یادآوری زمان شروع کلاس‌های ایکلاس"
+                description = "یادآوری زمان شروع کلاس‌های یونی کلاس"
                 enableVibration(true)
                 setShowBadge(true)
             }

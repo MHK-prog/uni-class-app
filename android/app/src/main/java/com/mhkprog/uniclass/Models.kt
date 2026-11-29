@@ -73,7 +73,7 @@ class ScheduleStore(context: Context) {
 
     fun saveAutomaticBackup() {
         val directory = File(appContext.filesDir, "backups").apply { mkdirs() }
-        File(directory, "eclass-before-import-${System.currentTimeMillis()}.json")
+        File(directory, "uniclass-before-import-${System.currentTimeMillis()}.json")
             .writeText(backupJson(), Charsets.UTF_8)
     }
 

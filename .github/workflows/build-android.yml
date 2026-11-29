@@ -76,7 +76,7 @@ jobs:
             echo '### Gradle build errors'
             echo '```text'
             if [ -f android/gradle-build.log ]; then
-              grep -E '^(e: |w: |FAILURE:|What went wrong:|Execution failed for task|> Task .* FAILED|Could not resolve|Could not find)' android/gradle-build.log | tail -n 80 || true
+            grep -E '(^e: |^w: |^FAILURE:|What went wrong:|Execution failed for task|> Task .* FAILED|Could not resolve|Could not find|Missing class|AGPBI:|R8:)' android/gradle-build.log | tail -n 80 || true
             else
               echo 'No Gradle output file was produced.'
             fi

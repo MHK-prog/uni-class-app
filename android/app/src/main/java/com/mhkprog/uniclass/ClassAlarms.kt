@@ -40,10 +40,14 @@ internal object ClassAlarmScheduler {
     private const val REFRESH_URI = "uniclass://class-reminder/refresh"
     private val tehranZone = ZoneId.of(PersianDates.TEHRAN_ZONE)
 
-    fun requestExactAlarmAccess(context: Context): Boolean {
+    fun hasExactAlarmAccess(context: Context): Boolean {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return true
         val manager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-        if (manager.canScheduleExactAlarms()) return true
+        return manager.canScheduleExactAlarms()
+    }
+
+    fun requestExactAlarmAccess(context: Context): Boolean {
+        if (hasExactAlarmAccess(context)) return true
         runCatching {
             context.startActivity(
                 Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM)
@@ -68,6 +72,7 @@ internal object ClassAlarmScheduler {
             return
         }
         if (preferences.notificationsEnabled) ensureNotificationChannels(appContext)
+        val exactAlarmAccess = hasExactAlarmAccess(appContext)
 
         val now = ZonedDateTime.now(tehranZone)
         val today = now.toLocalDate()
@@ -86,7 +91,7 @@ internal object ClassAlarmScheduler {
                 val start = runCatching { LocalTime.parse(meeting.start.enDigits()) }.getOrNull() ?: return@meetingLoop
                 val sendNotification = preferences.notificationsEnabled &&
                     (!preferences.notificationsFirstSessionOnly || meeting.start.enDigits() == firstStart)
-                val playAlarm = preferences.alarmsEnabled &&
+                val playAlarm = preferences.alarmsEnabled && exactAlarmAccess &&
                     (!preferences.alarmsFirstSessionOnly || meeting.start.enDigits() == firstStart)
                 if (!sendNotification && !playAlarm) return@meetingLoop
 

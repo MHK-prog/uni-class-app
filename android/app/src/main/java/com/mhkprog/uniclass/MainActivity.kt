@@ -39,7 +39,13 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        if (::store.isInitialized) ClassAlarmScheduler.sync(applicationContext, store.state)
+        if (::store.isInitialized) {
+            if (store.state.preferences.alarmsEnabled && !ClassAlarmScheduler.hasExactAlarmAccess(this)) {
+                store.update { it.copy(preferences = it.preferences.copy(alarmsEnabled = false)) }
+            } else {
+                ClassAlarmScheduler.sync(applicationContext, store.state)
+            }
+        }
     }
 
     private fun extractImportUri(intent: Intent?): Uri? = when (intent?.action) {

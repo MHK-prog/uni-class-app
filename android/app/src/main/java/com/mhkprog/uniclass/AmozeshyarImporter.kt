@@ -108,7 +108,7 @@ object AmozeshyarImporter {
             val schedule = center { it.contains("زمانبند") || (it.contains("زمان") && it.contains("کلاس")) }
             val teacher = center { it.contains("ناماستاد") || it.contains("اساتید") }
             val title = center { it.contains("نامدرس") }
-            val courseCode = center { it.contains("کدرس") }
+            val courseCode = center { it.contains("کددرس") || it.contains("کدرس") }
             if (schedule == null || teacher == null || title == null || courseCode == null) null
             else {
                 val offering = center { it.contains("کدارائه") }
@@ -161,7 +161,7 @@ object AmozeshyarImporter {
                 }
 
                 val title = cleanPdfCell(field(PdfColumn.TITLE)).faDigits()
-                if (title.isBlank() || normalizeHeader(title) in setOf("نامدرس", "کدرس", "کدارائه")) return@forEachIndexed
+                if (title.isBlank() || normalizeHeader(title) in setOf("نامدرس", "کددرس", "کدرس", "کدارائه")) return@forEachIndexed
                 val teacher = cleanPdfCell(field(PdfColumn.TEACHER)).faDigits()
                 val scheduleText = field(PdfColumn.SCHEDULE)
                 val meetings = parseSchedule(scheduleText)

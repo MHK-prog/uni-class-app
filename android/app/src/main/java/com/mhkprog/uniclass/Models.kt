@@ -8,6 +8,7 @@ import androidx.compose.runtime.setValue
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.time.Instant
 import java.util.UUID
 
 val weekDays = listOf("شنبه", "یکشنبه", "دوشنبه", "سه‌شنبه", "چهارشنبه", "پنجشنبه", "جمعه")
@@ -32,9 +33,15 @@ data class ScheduleEvent(
 data class AppPreferences(
     val theme: String = "dark",
     val accent: String = "purple",
-    val classAlarmsEnabled: Boolean = false,
+    val notificationsEnabled: Boolean = false,
+    val notificationsFirstSessionOnly: Boolean = false,
+    val alarmsEnabled: Boolean = false,
+    val alarmsFirstSessionOnly: Boolean = false,
+    val alarmSound: String = "beep_01",
     val alarmMinutesBefore: Int = 10
-)
+) {
+    val classAlarmsEnabled: Boolean get() = notificationsEnabled
+}
 data class AppState(
     val termStartDate: String = PersianDates.currentSaturdayISO(),
     val courses: List<Course> = emptyList(),
@@ -70,6 +77,14 @@ class ScheduleStore(context: Context) {
     }
 
     fun backupJson(): String = encode(state).toString(2)
+
+    fun syncPackageJson(): String = JSONObject()
+        .put("packageType", "uniclass-sync")
+        .put("schemaVersion", 1)
+        .put("exportedAt", Instant.now().toString())
+        .put("app", JSONObject().put("name", "uniclass").put("version", BuildConfig.VERSION_NAME))
+        .put("data", encode(state))
+        .toString(2)
 
     fun saveAutomaticBackup() {
         val directory = File(appContext.filesDir, "backups").apply { mkdirs() }
@@ -120,7 +135,11 @@ class ScheduleStore(context: Context) {
         preferences = AppPreferences(
             theme = if (input.preferences.theme == "light") "light" else "dark",
             accent = input.preferences.accent.takeIf { it in accentNames } ?: "purple",
-            classAlarmsEnabled = input.preferences.classAlarmsEnabled,
+            notificationsEnabled = input.preferences.notificationsEnabled,
+            notificationsFirstSessionOnly = input.preferences.notificationsFirstSessionOnly,
+            alarmsEnabled = input.preferences.alarmsEnabled,
+            alarmsFirstSessionOnly = input.preferences.alarmsFirstSessionOnly,
+            alarmSound = input.preferences.alarmSound.takeIf { it in alarmSoundNames } ?: "beep_01",
             alarmMinutesBefore = input.preferences.alarmMinutesBefore.coerceIn(5, 60)
         )
     )
@@ -137,7 +156,10 @@ class ScheduleStore(context: Context) {
         }.getOrDefault("")
 
         fun decode(raw: String): AppState {
-            val root = JSONObject(raw.removePrefix("\uFEFF"))
+            val document = JSONObject(raw.removePrefix("\uFEFF"))
+            val root = if (document.optString("packageType") == "uniclass-sync") {
+                document.optJSONObject("data") ?: document
+            } else document
             val term = root.optJSONObject("cycle")?.optString("termStartDate", "")
                 ?.takeIf(PersianDates::isValidIso)
                 ?: root.optJSONObject("settings")?.optString("termStartDate", "")
@@ -203,7 +225,13 @@ class ScheduleStore(context: Context) {
                 preferences = AppPreferences(
                     theme = appearance.optString("theme", "dark"),
                     accent = appearance.optString("accent", "purple"),
-                    classAlarmsEnabled = appearance.optBoolean("classAlarmsEnabled", false),
+                    notificationsEnabled = appearance.optBoolean(
+                        "notificationsEnabled", appearance.optBoolean("classAlarmsEnabled", false)
+                    ),
+                    notificationsFirstSessionOnly = appearance.optBoolean("notificationsFirstSessionOnly", false),
+                    alarmsEnabled = appearance.optBoolean("alarmsEnabled", false),
+                    alarmsFirstSessionOnly = appearance.optBoolean("alarmsFirstSessionOnly", false),
+                    alarmSound = appearance.optString("alarmSound", "beep_01"),
                     alarmMinutesBefore = appearance.optInt("alarmMinutesBefore", 10)
                 )
             )
@@ -232,13 +260,17 @@ class ScheduleStore(context: Context) {
                 events.put(JSONObject().put("id", event.id).put("title", event.title).put("date", event.date)
                     .put("start", event.start).put("end", event.end).put("description", event.description))
             }
-            return JSONObject().put("formatVersion", 9)
+            return JSONObject().put("formatVersion", 10)
                 .put("cycle", JSONObject().put("termStartDate", state.termStartDate))
                 .put("courses", courses).put("events", events)
                 .put("preferences", JSONObject()
                     .put("theme", state.preferences.theme)
                     .put("accent", state.preferences.accent)
-                    .put("classAlarmsEnabled", state.preferences.classAlarmsEnabled)
+                    .put("notificationsEnabled", state.preferences.notificationsEnabled)
+                    .put("notificationsFirstSessionOnly", state.preferences.notificationsFirstSessionOnly)
+                    .put("alarmsEnabled", state.preferences.alarmsEnabled)
+                    .put("alarmsFirstSessionOnly", state.preferences.alarmsFirstSessionOnly)
+                    .put("alarmSound", state.preferences.alarmSound)
                     .put("alarmMinutesBefore", state.preferences.alarmMinutesBefore))
         }
 
@@ -256,6 +288,8 @@ class ScheduleStore(context: Context) {
         }
     }
 }
+
+private val alarmSoundNames = setOf("beep_01", "beep_02", "classic")
 
 fun validTime(value: String): Boolean = Regex("^(?:[01]\\d|2[0-3]):[0-5]\\d$").matches(value.enDigits())
 

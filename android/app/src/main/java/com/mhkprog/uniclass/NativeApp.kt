@@ -159,7 +159,7 @@ private data class SelectedAmozeshyarFile(val name: String, val bytes: ByteArray
 private data class NativePalette(
     val background: Color, val panel: Color, val panel2: Color, val line: Color,
     val text: Color, val muted: Color, val accent: Color, val accentSoft: Color,
-    val upcoming: Color, val live: Color, val done: Color, val danger: Color
+    val upcoming: Color, val live: Color, val done: Color, val event: Color, val danger: Color
 )
 
 private fun color(hex: Long) = Color(hex)
@@ -174,12 +174,12 @@ private fun palette(theme: String, accent: String): NativePalette {
         background = color(0xFFF3F5F9), panel = color(0xFFFFFFFF), panel2 = color(0xFFEAEAF2),
         line = color(0xFFD8D9E2), text = color(0xFF26222D), muted = color(0xFF696473),
         accent = a, accentSoft = a, upcoming = color(0xFFD28B19), live = color(0xFF218F68),
-        done = color(0xFF3D87D8), danger = color(0xFFD44A56)
+        done = color(0xFF3D87D8), event = color(0xFFC241C9), danger = color(0xFFD44A56)
     ) else NativePalette(
         background = color(0xFF09080D), panel = color(0xFF15121C), panel2 = color(0xFF1C1726),
         line = color(0xFF30283B), text = color(0xFFF4EFFF), muted = color(0xFFA69BB9),
         accent = a, accentSoft = a.copy(alpha = 0.82f), upcoming = color(0xFFEDBD57),
-        live = color(0xFF43D6A5), done = color(0xFF68A8FF), danger = color(0xFFFF7785)
+        live = color(0xFF43D6A5), done = color(0xFF68A8FF), event = color(0xFFD66BDF), danger = color(0xFFFF7785)
     )
 }
 
@@ -308,12 +308,20 @@ fun EClassApp(
     BackHandler { goBack() }
 
     val backupPayload = remember { mutableStateOf("") }
+    val syncPackagePayload = remember { mutableStateOf("") }
     val saveBackupLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri != null) runCatching {
             val output = context.contentResolver.openOutputStream(uri) ?: error("فایل ذخیره نشد")
             output.use { it.write(backupPayload.value.toByteArray(Charsets.UTF_8)) }
             toastText = "نسخهٔ پشتیبان ذخیره شد."
         }.onFailure { toastText = "ذخیرهٔ پشتیبان انجام نشد." }
+    }
+    val saveSyncPackageLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri != null) runCatching {
+            val output = context.contentResolver.openOutputStream(uri) ?: error("فایل ذخیره نشد")
+            output.use { it.write(syncPackagePayload.value.toByteArray(Charsets.UTF_8)) }
+            toastText = "بستهٔ همگام‌سازی ذخیره شد."
+        }.onFailure { toastText = "ذخیرهٔ بستهٔ همگام‌سازی انجام نشد." }
     }
     val restoreLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) runCatching {
@@ -338,13 +346,11 @@ fun EClassApp(
     }
     val notificationPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) {
-            val exactAllowed = ClassAlarmScheduler.requestExactAlarmAccess(context)
             ClassAlarmScheduler.sync(context, store.state)
-            toastText = if (exactAllowed) "زنگ هشدار کلاس‌ها فعال شد."
-            else "زنگ فعال شد؛ برای دقیق‌تر شدن زمان، اجازهٔ زنگ دقیق را هم فعال کنید."
+            toastText = "اعلان‌های کلاس فعال شد."
         } else {
-            store.update { it.copy(preferences = it.preferences.copy(classAlarmsEnabled = false)) }
-            toastText = "برای زنگ هشدار، اجازهٔ اعلان را فعال کنید."
+            store.update { it.copy(preferences = it.preferences.copy(notificationsEnabled = false)) }
+            toastText = "اجازهٔ اعلان داده نشد؛ تنظیم آلارم صوتی جداگانه باقی می‌ماند."
         }
     }
 
@@ -412,26 +418,48 @@ fun EClassApp(
                                         backupPayload.value = store.backupJson()
                                         saveBackupLauncher.launch("uniclass-backup.json")
                                     },
+                                    onSyncPackage = {
+                                        syncPackagePayload.value = store.syncPackageJson()
+                                        saveSyncPackageLauncher.launch("uniclass-sync-v1.json")
+                                    },
                                     onRestore = { restoreLauncher.launch(arrayOf("application/json", "text/json", "application/octet-stream")) },
                                     onImport = { navigate(NativeRoute.Import) }
                                 )
                                 NativeRoute.Alarms -> AlarmSettingsPage(
                                     state = state,
                                     colors = colors,
-                                    onEnabled = { enabled ->
-                                        store.update { it.copy(preferences = it.preferences.copy(classAlarmsEnabled = enabled)) }
+                                    onNotificationsEnabled = { enabled ->
+                                        store.update { it.copy(preferences = it.preferences.copy(notificationsEnabled = enabled)) }
                                         if (enabled) {
                                             if (Build.VERSION.SDK_INT >= 33 && context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
                                                 notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                                             } else {
-                                                val exactAllowed = ClassAlarmScheduler.requestExactAlarmAccess(context)
                                                 ClassAlarmScheduler.sync(context, store.state)
-                                                toastText = if (exactAllowed) "زنگ هشدار کلاس‌ها فعال شد."
-                                                else "زنگ فعال شد؛ برای دقیق‌تر شدن زمان، اجازهٔ زنگ دقیق را هم فعال کنید."
+                                                toastText = "اعلان‌های کلاس فعال شد."
                                             }
                                         } else {
-                                            toastText = "زنگ هشدار کلاس‌ها خاموش شد."
+                                            toastText = "اعلان‌های کلاس خاموش شد."
                                         }
+                                    },
+                                    onNotificationsFirstOnly = { enabled ->
+                                        store.update { it.copy(preferences = it.preferences.copy(notificationsFirstSessionOnly = enabled)) }
+                                    },
+                                    onAlarmsEnabled = { enabled ->
+                                        store.update { it.copy(preferences = it.preferences.copy(alarmsEnabled = enabled)) }
+                                        if (enabled) {
+                                            val exactAllowed = ClassAlarmScheduler.requestExactAlarmAccess(context)
+                                            ClassAlarmScheduler.sync(context, store.state)
+                                            toastText = if (exactAllowed) "آلارم صوتی کلاس‌ها فعال شد."
+                                            else "آلارم روشن شد؛ برای زمان‌بندی دقیق، دسترسی زنگ دقیق را فعال کنید."
+                                        } else {
+                                            toastText = "آلارم صوتی کلاس‌ها خاموش شد."
+                                        }
+                                    },
+                                    onAlarmsFirstOnly = { enabled ->
+                                        store.update { it.copy(preferences = it.preferences.copy(alarmsFirstSessionOnly = enabled)) }
+                                    },
+                                    onAlarmSound = { sound ->
+                                        store.update { it.copy(preferences = it.preferences.copy(alarmSound = sound)) }
                                     },
                                     onMinutesBefore = { minutes ->
                                         store.update { it.copy(preferences = it.preferences.copy(alarmMinutesBefore = minutes)) }
@@ -901,7 +929,7 @@ private fun DashboardDayPage(
                     )
                     is DashboardItem.EventItem -> ScheduleCard(
                         title = item.event.title, start = item.event.start, end = item.event.end,
-                        status = meetingStatus(item.event.start, item.event.end, date, today, now.hour * 60 + now.minute),
+                        status = "event",
                         meta = listOf("رویداد"), colors = colors, onClick = { onEvent(item.event.toDraft()) }
                     )
                 }
@@ -960,7 +988,7 @@ private fun ScheduleCard(
     title: String, start: String, end: String, status: String, meta: List<String>,
     colors: NativePalette, onClick: () -> Unit
 ) {
-    val edge = when (status) { "live" -> colors.live; "done" -> colors.done; else -> colors.upcoming }
+    val edge = when (status) { "live" -> colors.live; "done" -> colors.done; "event" -> colors.event; else -> colors.upcoming }
     Card(
         onClick = onClick, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(19.dp),
         colors = CardDefaults.cardColors(containerColor = colors.panel),
@@ -996,7 +1024,7 @@ private fun ScheduleCard(
                         maxLines = 1
                     )
                     Text(
-                        when (status) { "live" -> "در حال برگزاری"; "done" -> "تمام‌شده"; else -> "در پیش" },
+                        when (status) { "live" -> "در حال برگزاری"; "done" -> "تمام‌شده"; "event" -> "رویداد"; else -> "در پیش" },
                         color = edge, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center,
                         maxLines = 1
                     )
@@ -1056,7 +1084,7 @@ private fun PageTitle(title: String, action: String, colors: NativePalette, onAc
 private fun SettingsPage(
     state: AppState, colors: NativePalette, onTermDate: () -> Unit,
     onTheme: (String) -> Unit, onAccent: (String) -> Unit,
-    onBackup: () -> Unit, onRestore: () -> Unit, onImport: () -> Unit
+    onBackup: () -> Unit, onSyncPackage: () -> Unit, onRestore: () -> Unit, onImport: () -> Unit
 ) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Text("تنظیمات", color = colors.text, fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 7.dp))
@@ -1085,6 +1113,7 @@ private fun SettingsPage(
         }
         SettingsGroup("پشتیبان و ورود اطلاعات", colors) {
             SettingRow("ذخیرهٔ پشتیبان", "ذخیرهٔ همهٔ درس‌ها، زمان‌ها و یادداشت‌ها", R.drawable.download, colors, onBackup)
+            SettingRow("بستهٔ همگام‌سازی", "خروجی JSON برای اتصال آینده به سایت", R.drawable.upload, colors, onSyncPackage)
             SettingRow("بارگذاری پشتیبان", "جایگزینی اطلاعات با فایل پشتیبان", R.drawable.upload, colors, onRestore)
             SettingRow("وارد کردن از آموزشیار", "انتخاب فایل PDF، MHT یا MHTML", null, colors, onImport)
         }
@@ -1095,44 +1124,85 @@ private fun SettingsPage(
 private fun AlarmSettingsPage(
     state: AppState,
     colors: NativePalette,
-    onEnabled: (Boolean) -> Unit,
+    onNotificationsEnabled: (Boolean) -> Unit,
+    onNotificationsFirstOnly: (Boolean) -> Unit,
+    onAlarmsEnabled: (Boolean) -> Unit,
+    onAlarmsFirstOnly: (Boolean) -> Unit,
+    onAlarmSound: (String) -> Unit,
     onMinutesBefore: (Int) -> Unit
 ) {
-    val enabled = state.preferences.classAlarmsEnabled
+    val notificationsEnabled = state.preferences.notificationsEnabled
+    val alarmsEnabled = state.preferences.alarmsEnabled
+    val remindersEnabled = notificationsEnabled || alarmsEnabled
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 28.dp),
         verticalArrangement = Arrangement.spacedBy(15.dp)
     ) {
         Text("زنگ هشدار", color = colors.text, fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 7.dp))
-        SettingsGroup("یادآوری کلاس‌ها", colors) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("فعال کردن زنگ", color = colors.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-                    Text("برای همهٔ جلسه‌های ثبت‌شده", color = colors.muted, fontSize = 12.sp)
-                }
-                Switch(checked = enabled, onCheckedChange = onEnabled)
+        SettingsGroup("اعلان‌ها", colors) {
+            ReminderSwitchRow("فعال کردن اعلان‌ها", "ارسال اعلان برای جلسه‌های کلاس", notificationsEnabled, colors, onNotificationsEnabled)
+            AnimatedVisibility(visible = notificationsEnabled) {
+                ReminderSwitchRow(
+                    "فقط قبل از اولین جلسهٔ روز",
+                    "در روزهای چندکلاسه فقط یک اعلان بفرست",
+                    state.preferences.notificationsFirstSessionOnly,
+                    colors,
+                    onNotificationsFirstOnly
+                )
             }
-            Text("برای نمایش زنگ، اجازهٔ اعلان را در گوشی فعال کنید.", color = colors.muted, fontSize = 13.sp)
+        }
+        SettingsGroup("آلارم‌ها", colors) {
+            ReminderSwitchRow("فعال کردن آلارم صوتی", "پخش صدای زنگ حتی بدون اعلان کلاس", alarmsEnabled, colors, onAlarmsEnabled)
+            AnimatedVisibility(visible = alarmsEnabled) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    ReminderSwitchRow(
+                        "فقط قبل از اولین جلسهٔ روز",
+                        "در روزهای چندکلاسه فقط یک بار زنگ بزن",
+                        state.preferences.alarmsFirstSessionOnly,
+                        colors,
+                        onAlarmsFirstOnly
+                    )
+                    Text("صدای زنگ", color = colors.muted, fontSize = 13.sp)
+                    Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                        ChoiceChip("بیپ ۱", state.preferences.alarmSound == "beep_01", colors, Modifier.weight(1f)) { onAlarmSound("beep_01") }
+                        ChoiceChip("بیپ ۲", state.preferences.alarmSound == "beep_02", colors, Modifier.weight(1f)) { onAlarmSound("beep_02") }
+                        ChoiceChip("کلاسیک", state.preferences.alarmSound == "classic", colors, Modifier.weight(1f)) { onAlarmSound("classic") }
+                    }
+                }
+            }
         }
         SettingsGroup("زمان یادآوری پیش از کلاس", colors) {
             listOf(5, 10, 15, 30, 60).forEach { minutes ->
                 Row(
-                    Modifier.fillMaxWidth().clickable(enabled = enabled) { onMinutesBefore(minutes) }.padding(vertical = 2.dp),
+                    Modifier.fillMaxWidth().clickable(enabled = remindersEnabled) { onMinutesBefore(minutes) }.padding(vertical = 2.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     RadioButton(
                         selected = state.preferences.alarmMinutesBefore == minutes,
                         onClick = { onMinutesBefore(minutes) },
-                        enabled = enabled
+                        enabled = remindersEnabled
                     )
                     Text(
                         if (minutes == 60) "یک ساعت قبل" else "${minutes.faDigits()} دقیقه قبل",
-                        color = if (enabled) colors.text else colors.muted,
+                        color = if (remindersEnabled) colors.text else colors.muted,
                         fontSize = 15.sp
                     )
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun ReminderSwitchRow(
+    title: String, subtitle: String, checked: Boolean, colors: NativePalette, onCheckedChange: (Boolean) -> Unit
+) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f).padding(end = 8.dp)) {
+            Text(title, color = colors.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            Text(subtitle, color = colors.muted, fontSize = 12.sp)
+        }
+        Switch(checked = checked, onCheckedChange = onCheckedChange)
     }
 }
 
@@ -1185,7 +1255,7 @@ private fun HelpPage(colors: NativePalette, onOpenGuide: () -> Unit) {
         HelpCard("افزودن درس و زمان", "از منو به مدیریت درس‌ها بروید و درس را بسازید. از جزئیات درس، بخش زمان‌های برگزاری را باز کنید و برای هر هفته، روز و ساعت جداگانه اضافه کنید.", colors)
         HelpCard("لینک و یادداشت", "در جزئیات هر درس می‌توانید لینک‌های موردنیاز و یادداشت‌های خودتان را ثبت، ویرایش یا حذف کنید.", colors)
         HelpCard("رویدادها", "دکمهٔ + پایین برنامه را بزنید، رویداد را انتخاب کنید و عنوان، تاریخ، ساعت یا توضیحات را وارد کنید.", colors)
-        HelpCard("زنگ هشدار کلاس", "از منو وارد بخش زنگ هشدار شوید، یادآوری را روشن کنید و انتخاب کنید چند دقیقه پیش از شروع کلاس اعلان دریافت کنید.", colors)
+        HelpCard("اعلان و آلارم کلاس", "از منو وارد زنگ هشدار شوید و اعلان‌ها یا آلارم صوتی را جداگانه روشن کنید. می‌توانید هرکدام را فقط برای اولین جلسهٔ روز بگذارید و صدای زنگ را انتخاب کنید.", colors)
         HelpCard("پشتیبان و تنظیمات", "در تنظیمات می‌توانید از اطلاعات فایل پشتیبان بگیرید یا آن را بازیابی کنید و ظاهر برنامه را تغییر دهید.", colors)
         HelpCard(
             "واردکردن برنامه از آموزشیار",
@@ -1425,6 +1495,7 @@ private fun EventDialog(
     var start by remember(draft.id) { mutableStateOf(draft.start.faDigits()) }
     var end by remember(draft.id) { mutableStateOf(draft.end.faDigits()) }
     var description by remember(draft.id) { mutableStateOf(draft.description) }
+    var timePickerTarget by remember(draft.id) { mutableStateOf<String?>(null) }
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(Modifier.fillMaxWidth().padding(horizontal = 18.dp).widthIn(max = 470.dp), color = colors.panel, shape = RoundedCornerShape(20.dp), border = BorderStroke(1.dp, colors.line)) {
             Column(Modifier.heightIn(max = 720.dp).verticalScroll(rememberScrollState()).padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -1435,8 +1506,8 @@ private fun EventDialog(
                 OutlinedTextField(title, { title = it.faDigits() }, Modifier.fillMaxWidth(), label = { Text("عنوان رویداد") }, singleLine = true)
                 SettingRow("تاریخ رویداد", PersianDates.format(draft.date), null, colors) { onPickDate(draft.date) }
                 Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-                    OutlinedTextField(start, { start = it.faDigits().take(5) }, Modifier.weight(1f), label = { Text("زمان شروع") }, singleLine = true)
-                    OutlinedTextField(end, { end = it.faDigits().take(5) }, Modifier.weight(1f), label = { Text("زمان پایان") }, singleLine = true)
+                    ScheduleTimeChoice("شروع", start, colors, Modifier.weight(1f)) { timePickerTarget = "start" }
+                    ScheduleTimeChoice("پایان", end, colors, Modifier.weight(1f)) { timePickerTarget = "end" }
                 }
                 OutlinedTextField(description, { description = it.faDigits().take(2000) }, Modifier.fillMaxWidth().heightIn(min = 110.dp), label = { Text("توضیحات") }, minLines = 3)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1446,6 +1517,20 @@ private fun EventDialog(
                 }
             }
         }
+    }
+    if (timePickerTarget == "start") {
+        ScheduleTimePickerDialog(
+            currentTime = start, fallbackHour = 8, title = "انتخاب ساعت شروع رویداد", colors = colors,
+            onDismiss = { timePickerTarget = null },
+            onConfirm = { start = it; timePickerTarget = null }
+        )
+    }
+    if (timePickerTarget == "end") {
+        ScheduleTimePickerDialog(
+            currentTime = end, fallbackHour = 9, title = "انتخاب ساعت پایان رویداد", colors = colors,
+            onDismiss = { timePickerTarget = null },
+            onConfirm = { end = it; timePickerTarget = null }
+        )
     }
 }
 

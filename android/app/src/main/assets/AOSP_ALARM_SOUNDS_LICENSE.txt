@@ -1,0 +1,9 @@
+﻿Alarm sound files bundled from the Android Open Source Project (AOSP):
+- Alarm_Beep_01.ogg
+- Alarm_Beep_02.ogg
+- Alarm_Classic.ogg
+
+Source: platform/frameworks/base, data/sounds
+Copyright Android Open Source Project contributors.
+Licensed under the Apache License, Version 2.0.
+https://www.apache.org/licenses/LICENSE-2.0
